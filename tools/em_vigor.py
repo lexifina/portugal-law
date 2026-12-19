@@ -10,7 +10,8 @@ Each commit carries the day its change took effect in an `In-force:` trailer (gi
 the trailer, not the commit date, is the source of truth). The text in force on a day is the last commit on or before
 it. Changes published but not yet in force would be on the branch "futuro"; a date after today reads from there.
 A commit whose In-force a later correction commit touching the same act fixes (Kind: correction, Supersedes: <that
-commit>) is read on the correction's In-force day. Standard library only.
+commit>) is read on the correction's In-force day. An act moved to another folder after its commits (data/paths.json
+"moved") is read under its old folder in the commits before the move. Standard library only.
 """
 import datetime as dt
 import re
@@ -48,11 +49,30 @@ def file_for(act: str, key: str) -> str:
     return f'{sub}/{name}' if sub else name
 
 
-def commit_on(day: str, act: str) -> str:
+def old_names(act: str) -> list[str]:
+    """The folders `act` had before a later move listed in data/paths.json "moved" (folder then: folder now), e.g. a
+    decision filed under a year its source mistyped. Its commits before the move hold it there."""
+    try:
+        import json
+        moved = json.loads(git('show', 'main:data/paths.json')).get('moved', {})
+    except (subprocess.CalledProcessError, ValueError):
+        return []
+    return [k for k, v in moved.items() if v == act]
+
+
+def path_in(commit: str, names: list[str]) -> str:
+    """The name of the act's folder in `commit`: the first of `names` that it holds."""
+    for n in names:
+        if git('ls-tree', '--name-only', commit, '--', n).strip():
+            return n
+    return names[0]
+
+
+def commit_on(day: str, act: str, names: list[str] | None = None) -> str:
     branch = 'futuro' if day > dt.date.today().isoformat() and git('branch', '--list', 'futuro').strip() else 'main'
     out = git('log', '--no-merges', '--format=%H%x09%(trailers:key=In-force,valueonly,separator=)%x09'
               '%(trailers:key=Kind,valueonly,separator=)%x09%(trailers:key=Supersedes,valueonly,separator=%x1f)',
-              branch, '--', act)
+              branch, '--', *(names or [act]))
     rows = [(line.split('\t') + ['', '', ''])[:4] for line in out.splitlines()]
     # A correction commit (Kind: correction) that names a commit in Supersedes gives that commit's in-force day: its
     # own In-force was wrong. The newest such correction wins.
@@ -75,9 +95,11 @@ def main():
         sys.exit(__doc__)
     day, act = sys.argv[1], sys.argv[2].strip('/')
     dt.date.fromisoformat(day)
-    commit = commit_on(day, act)
+    names = [act, *old_names(act)]
+    commit = commit_on(day, act, names)
     if not commit:
         sys.exit(f'{act} is not in the record on {day}.')
+    act = path_in(commit, names)  # where the act's folder was in that commit
     if len(sys.argv) > 3:
         name = file_for(act, sys.argv[3])
         try:
