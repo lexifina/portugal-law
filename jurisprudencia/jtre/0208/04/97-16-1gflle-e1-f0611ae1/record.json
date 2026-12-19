@@ -17,5 +17,5 @@
   "in_force_basis": "decision day from the decision text (the signature line of the decision text reads \"Évora, 10 de Abril de 2018\"); the DGSI field \"Data do Acordão\" prints the year as 0208 (a typo in the source)",
   "anonymised_by": "publisher (DGSI/IGFEJ)",
   "checked_on": "2026-11-16",
-  "date_correction": "0208-04-10 -> 2018-04-10: the signature line of the decision text reads \"Évora, 10 de Abril de 2018\"; corrected 2026-11-16 (commit 91bbe65dc57c had the typo date)"
+  "date_correction": "0208-04-10 -> 2018-04-10: the signature line of the decision text reads \"Évora, 10 de Abril de 2018\"; corrected 2026-11-16 (commit 91bbe65dc57c had the typo date); the In-force trailer of commit 91bbe65dc57c (0208-04-10) is superseded by the correction commit of 2026-12-19, In-force 2018-04-10"
 }
