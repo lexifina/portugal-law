@@ -9,7 +9,8 @@
 Each commit carries the day its change took effect in an `In-force:` trailer (git cannot store dates before 1970, so
 the trailer, not the commit date, is the source of truth). The text in force on a day is the last commit on or before
 it. Changes published but not yet in force would be on the branch "futuro"; a date after today reads from there.
-Standard library only.
+A commit whose In-force a later correction commit touching the same act fixes (Kind: correction, Supersedes: <that
+commit>) is read on the correction's In-force day. Standard library only.
 """
 import datetime as dt
 import re
@@ -49,10 +50,21 @@ def file_for(act: str, key: str) -> str:
 
 def commit_on(day: str, act: str) -> str:
     branch = 'futuro' if day > dt.date.today().isoformat() and git('branch', '--list', 'futuro').strip() else 'main'
-    out = git('log', '--no-merges', '--format=%H%x09%(trailers:key=In-force,valueonly,separator=)', branch, '--', act)
-    for line in out.splitlines():
-        h, _, d = line.partition('\t')
-        if d.strip() and d.strip() <= day:
+    out = git('log', '--no-merges', '--format=%H%x09%(trailers:key=In-force,valueonly,separator=)%x09'
+              '%(trailers:key=Kind,valueonly,separator=)%x09%(trailers:key=Supersedes,valueonly,separator=%x1f)',
+              branch, '--', act)
+    rows = [(line.split('\t') + ['', '', ''])[:4] for line in out.splitlines()]
+    # A correction commit (Kind: correction) that names a commit in Supersedes gives that commit's in-force day: its
+    # own In-force was wrong. The newest such correction wins.
+    fix: dict[str, str] = {}
+    for h, d, kind, sup in rows:
+        if 'correction' in kind and d.strip():
+            for s in sup.split('\x1f'):
+                if s.strip():
+                    fix.setdefault(s.strip(), d.strip())
+    for h, d, _, _ in rows:
+        d = fix.get(h, d.strip())
+        if d and d <= day:
             return h
     return ''
 
