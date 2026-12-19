@@ -68,12 +68,33 @@ def path_in(commit: str, names: list[str]) -> str:
     return names[0]
 
 
+SPAN = re.compile(r'(?:(.*\S)\s+)?(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})')
+_OVERLAYS: list = []
+
+
 def commit_on(day: str, act: str, names: list[str] | None = None) -> str:
+    """The act's version on the day. A correction commit whose Corrects line closes its range (<from>..<to>) is no
+    version of its own: it is kept in _OVERLAYS and its files are laid over the version on those days only
+    (files_on), as tools/on.py and global-law's tools/law.py read it."""
     branch = 'futuro' if day > dt.date.today().isoformat() and git('branch', '--list', 'futuro').strip() else 'main'
     out = git('log', '--no-merges', '--format=%H%x09%(trailers:key=In-force,valueonly,separator=)%x09'
-              '%(trailers:key=Kind,valueonly,separator=)%x09%(trailers:key=Supersedes,valueonly,separator=%x1f)',
+              '%(trailers:key=Kind,valueonly,separator=)%x09%(trailers:key=Supersedes,valueonly,separator=%x1f)%x09'
+              '%(trailers:key=Corrects,valueonly,separator=%x1f)%x09%(trailers:key=Files,valueonly,separator=%x1f)',
               branch, '--', *(names or [act]))
-    rows = [(line.split('\t') + ['', '', ''])[:4] for line in out.splitlines()]
+    rows = [(line.split('\t') + ['', '', '', '', ''])[:6] for line in out.splitlines()]
+    _OVERLAYS.clear()
+    for h, d, kind, sup, cor, named in reversed(rows):  # oldest first
+        if 'correction' in kind:
+            for line in cor.split('\x1f'):
+                m = SPAN.fullmatch(line.strip())
+                if m:
+                    # Files: one path per line, or (older corrections) "record.json, texto.md" under the act's folder
+                    base = m.group(1) if m.group(1) and '/' in m.group(1) else act
+                    files = [p.strip() for line_ in named.split('\x1f') for p in line_.split(',') if p.strip()]
+                    files = [p if '/' in p else f'{base}/{p}' for p in files]
+                    _OVERLAYS.append((h, m.group(2), m.group(3), files))
+    closed = {o[0] for o in _OVERLAYS}
+    rows = [r[:4] for r in rows if r[0] not in closed]
     # A correction commit (Kind: correction) that names a commit in Supersedes gives that commit's in-force day: its
     # own In-force was wrong. The newest such correction wins.
     fix: dict[str, str] = {}
@@ -89,6 +110,33 @@ def commit_on(day: str, act: str, names: list[str] | None = None) -> str:
     return ''
 
 
+def files_on(day: str, act: str, commit: str | None) -> dict[str, str]:
+    """{path: blob id} of the act's files on the day: the commit's, then each closed-range correction holding the day
+    (oldest first): the files it names (Files:, else the .md files it changes under the act), or none where its tree
+    lacks them."""
+    def ls(c: str, *paths: str) -> dict[str, str]:
+        out = {}
+        for entry in git('-c', 'core.quotePath=false', 'ls-tree', '-r', c, '--', *paths).splitlines():
+            meta, _, path = entry.partition('\t')
+            out[path] = meta.split()[2]
+        return out
+    files = ls(commit, f'{act}/') if commit else {}
+    for h, a, b, named in _OVERLAYS:
+        if not a <= day <= b:
+            continue
+        if not named:
+            raw = git('-c', 'core.quotePath=false', 'diff-tree', '-r', '--no-renames', '--no-commit-id', '--name-only',
+                      f'{h}^', h, '--', f'{act}/').split()
+            named = [p for p in raw if p.endswith('.md')]
+        have = ls(h, *named) if named else {}
+        for p in named:
+            if p in have:
+                files[p] = have[p]
+            else:
+                files.pop(p, None)
+    return files
+
+
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     if len(sys.argv) < 3:
@@ -97,21 +145,22 @@ def main():
     dt.date.fromisoformat(day)
     names = [act, *old_names(act)]
     commit = commit_on(day, act, names)
-    if not commit:
+    if not commit and not any(a <= day <= b for _, a, b, _ in _OVERLAYS):
         sys.exit(f'{act} is not in the record on {day}.')
-    act = path_in(commit, names)  # where the act's folder was in that commit
+    act = path_in(commit, names) if commit else act  # where the act's folder was in that commit
+    blobs = files_on(day, act, commit)
     if len(sys.argv) > 3:
         name = file_for(act, sys.argv[3])
-        try:
-            sys.stdout.write(git('show', f'{commit}:{act}/{name}'))
-        except subprocess.CalledProcessError:
+        if f'{act}/{name}' not in blobs:
             sys.exit(f'{act}/{name} was not in the text on {day}.')
+        sys.stdout.write(git('cat-file', 'blob', blobs[f'{act}/{name}']))
         return
-    files = [f for f in git('ls-tree', '-r', '--name-only', commit, f'{act}/').split('\n')
-             if f.endswith('.md') and not f.endswith('/README.md')]
+    files = [f for f in blobs if f.endswith('.md') and not f.endswith('/README.md')]
+    if not files:
+        sys.exit(f'{act} is not in the record on {day}.')
     files = sorted(files, key=order)
     # One git cat-file --batch for the whole act, not one git show per file.
-    data = subprocess.run(['git', 'cat-file', '--batch'], input=''.join(f'{commit}:{f}\n' for f in files).encode('utf-8'),
+    data = subprocess.run(['git', 'cat-file', '--batch'], input=''.join(f'{blobs[f]}\n' for f in files).encode('utf-8'),
                           capture_output=True, check=True).stdout
     pos = 0
     for _ in files:
