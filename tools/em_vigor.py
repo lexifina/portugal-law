@@ -170,6 +170,12 @@ def main():
     if len(sys.argv) > 3:
         name = file_for(act, sys.argv[3])
         if f'{act}/{name}' not in blobs:
+            # an article number is padded to the width the act's own files use (artigo-1, artigo-001, artigo-0001)
+            m = re.fullmatch(r'((?:.*/)?artigo-)0*(\d+)(-[a-z]+)?\.md', name)
+            if m:
+                name = next((c for c in (f'{m.group(1)}{m.group(2).zfill(w)}{m.group(3) or ""}.md' for w in range(1, 6))
+                             if f'{act}/{c}' in blobs), name)
+        if f'{act}/{name}' not in blobs:
             sys.exit(f'{act}/{name} was not in the text on {day}.')
         sys.stdout.write(git('cat-file', 'blob', blobs[f'{act}/{name}']))
         return
