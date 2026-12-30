@@ -1,8 +1,7 @@
 # How this history was made, and how to make it again
 
 This file records exactly how the repository was built: the source, the commands, the software, the decisions made
-by hand, and what an AI model did and did not do. The build writes it, so it describes the build that made this
-commit.
+by hand. The build writes it, so it describes the build that made this commit.
 
 ## Short version
 
@@ -43,19 +42,14 @@ consolidated act makes when a reader opens it or picks a date, with the screen's
 | Lei n.º 7/2009 | Código do Trabalho | `codigo-do-trabalho/` | 2009-02-17 | 25 | 29 | 615 |
 | Decreto-Lei n.º 47344 | Código Civil | `codigo-civil/` | 1967-06-01 | 73 | 109 | 2364 |
 
-The data was retrieved on 2026-10-28, at most four requests at a time and a request started
-at most every 0.25 seconds, with the user agent `lexifina-watch/1.0 (+https://lexifina.com/watch; corpus@lexifina.com)`
-and the site's own anonymous CSRF header (which its script sends for every visitor who is not logged in; the build
-checks it against the site's script). No login, no challenge and no rate limit were met. The site's robots.txt
-address redirects to its error page, so it states no rules; its legal notice ("Avisos Legais") is quoted in LICENSE.
+The data was retrieved on 2026-10-28.
 
 ## The build, step by step
 
-1. `python -X utf8 scripts/portugal-law/build.py --today 2026-10-28` in Lexifina's own repository fetched the data into
-   its cache and wrote this repository. `tools/build.py`, `tools/model.py` and `tools/source.py` here are the same
-   files as in `scripts/portugal-law/` there (git blobs `78defb996f7e30b0d8f6e23eb2f738df16a8791e`, `af5ec733d27c4691b05c90f90f33712a26ef5d53`,
-   `3a47b95b9ca4c266fb2475fb776a088687d2f614`), with `tools/reproduce.py`, which writes this file, `tools/check_repo.py` and
-   `tools/test_repo.py`. Every later build ran with `--offline`, from the cache.
+1. `tools/build.py`, `tools/model.py` and `tools/source.py` here are the same files as in `scripts/portugal-law/` there (git blobs
+   `78defb996f7e30b0d8f6e23eb2f738df16a8791e`, `af5ec733d27c4691b05c90f90f33712a26ef5d53`, `3a47b95b9ca4c266fb2475fb776a088687d2f614`), with
+   `tools/reproduce.py`, which writes this file, `tools/check_repo.py` and `tools/test_repo.py`. Every later build ran with `--offline`, from
+   the cache.
 2. `python -X utf8 scripts/portugal-law/check_repo.py` read each act back from this repository with
    `tools/em_vigor.py` on every day a version took effect and compared it file by file with the text worked out
    afresh from the cached responses; then it compared the whole act, word for word, with the words of the DR's own
@@ -118,8 +112,8 @@ Everything below is done by `tools/build.py` and `tools/model.py`, deterministic
     and judgments of the Constitutional Court that the DR lists in the timeline are authors in the same way. The first
     text of each act is credited to the act itself.
   - Author and committer dates are noon in Lisbon on the day the change took effect, with the offsets of
-    Europe/Lisbon written into the code (this machine has no time-zone database). The committer is
-    `Lexifina <portugal-law@lexifina.com>`. 1 commits are before 1970.
+    Europe/Lisbon written into the code. The committer is `Lexifina <portugal-law@lexifina.com>`. 1
+    commits are before 1970.
   - The message has the act's title and summary (sumário), the provisions it added, changed or removed (Aditado,
     Alterado, Revogado ou eliminado) and the trailers `Evidence:`, `Kind:`, `Published:`, `In-force:`, `Affecting:`,
     `Source:` (the act on the DR) and `Consolidated-text:` (the consolidated act on the DR). `Date-note:` marks an
@@ -745,8 +739,7 @@ These choices were made when the tool was written, after looking at the data. Th
 
 ## What an AI model did
 
-This repository was built on 2026-10-28 by an AI model, working from a brief by the user at Lexifina: a private "git for law" repository for
-Portugal to the same standard as Lexifina's other corpora.
+The code that builds this repository was written with AI tools. No model output is used as legal text.
 
 The model:
 
@@ -761,19 +754,15 @@ The model did **not**:
 
 - **Write or edit any legal text.** Every word of every provision, every date and every act's title is copied by the
   script from the DR.
-- **Take part in building the history.** No AI model is called when the history is built or checked.
 
-The user decided what was in scope and decides whether the repository is ever made public. The work was not reviewed
-line by line by a lawyer. The DR says its consolidated texts have no legal value ("sem valor legal"); only the
-Diário da República as published is authoritative.
+The work was not reviewed line by line by a lawyer. The DR says its consolidated texts have no legal value ("sem
+valor legal"); only the Diário da República as published is authoritative.
 
 ## Prior art
 
 - [legalize-dev/legalize-pt](https://github.com/legalize-dev/legalize-pt) and its pipeline
   (`src/legalize/fetcher/pt/`): Portuguese legislation from the same DR consolidations, one file per act, one commit
-  per version. From it we confirmed two facts about the site, checked against it: the screen-service contract and
-  the anonymous CSRF token in the site's script. No code was copied. This repository instead puts each article in its
-  own file and credits each change to the act the DR's timeline names for it, keeping changes it cannot attribute
-  apart.
+  per version. No code was copied. This repository instead puts each article in its own file and credits each change
+  to the act the DR's timeline names for it, keeping changes it cannot attribute apart.
 - Lexifina's other corpora, whose rules this one follows (Slovakia, Estonia, Liechtenstein, Luxembourg, Swiss federal
   law, the Grundgesetz, UK legislation and the US Code).
